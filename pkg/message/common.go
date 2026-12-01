@@ -29,7 +29,8 @@ const (
 	// BearerPrefix is the prefix for the Authorization: header value.
 	BearerPrefix = "Bearer "
 
-	timestampAllowedSkew = 5 * time.Minute
+	timestampAllowedSkew     = 5 * time.Minute
+	maxSignatureHeaderLength = 128 << 10
 )
 
 // Well-known metadata keys which should be verified.
@@ -96,13 +97,17 @@ func parseSignatureValue(value string) (*Signature, error) {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, SignatureHeaderKey)
 	}
 
-	signatureParts := strings.Split(value, " ")
-	if len(signatureParts) == 0 {
-		return nil, fmt.Errorf("invalid signature header: %s", value)
+	if len(value) > maxSignatureHeaderLength {
+		return nil, fmt.Errorf("signature header length %d exceeds limit %d", len(value), maxSignatureHeaderLength)
+	}
+
+	signatureParts := strings.SplitN(value, " ", 5)
+	if len(signatureParts) != 4 {
+		return nil, errors.New("invalid signature header")
 	}
 
 	if signatureParts[0] != string(SignatureVersionV1) {
-		return nil, fmt.Errorf("unsupported signature version: %s", signatureParts[0])
+		return nil, errors.New("unsupported signature version")
 	}
 
 	signature, err := base64.StdEncoding.DecodeString(signatureParts[3])

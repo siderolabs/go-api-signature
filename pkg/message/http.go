@@ -40,13 +40,17 @@ func NewHTTP(r *http.Request, options ...Option) (*HTTP, error) {
 	}
 
 	if r.Body != nil {
-		bodyBytes, err = io.ReadAll(io.LimitReader(r.Body, maxBodySize))
+		bodyBytes, err = io.ReadAll(io.LimitReader(r.Body, maxBodySize+1))
 		if err != nil {
 			return nil, err
 		}
 
 		if err = r.Body.Close(); err != nil {
 			return nil, err
+		}
+
+		if len(bodyBytes) > maxBodySize {
+			return nil, fmt.Errorf("request body exceeds maximum size of %d bytes", maxBodySize)
 		}
 
 		// re-set the body so it can be read in further handlers

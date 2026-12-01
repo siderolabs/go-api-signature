@@ -9,7 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -170,7 +170,7 @@ func (m *GRPC) verifyPayload(payload *GRPCPayload) error {
 	}
 
 	for _, header := range includedHeaders {
-		if !reflect.DeepEqual(payload.Headers[header], m.Metadata[header]) {
+		if !slices.Equal(payload.Headers[header], m.Metadata.Get(header)) {
 			return fmt.Errorf("payload header does not match: %s", header)
 		}
 	}

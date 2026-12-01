@@ -7,6 +7,7 @@ package message_test
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -172,5 +173,62 @@ func TestGRPCMessageSignatures(t *testing.T) {
 
 		_, err := m.Signature()
 		require.ErrorIs(t, err, message.ErrNotFound)
+	})
+
+	t.Run("malformed and oversized headers", func(t *testing.T) {
+		t.Parallel()
+
+		for _, tt := range []struct {
+			name        string
+			header      string
+			wantErrPart string
+		}{
+			{name: "version only", header: "siderov1"},
+			{name: "two parts", header: "siderov1 user@example.com"},
+			{name: "three parts", header: "siderov1 user@example.com fingerprint"},
+			{name: "five parts", header: "siderov1 user@example.com fingerprint Zm9v extra"},
+			{name: "unsupported version", header: "siderov2 user@example.com fingerprint Zm9v"},
+			{name: "oversized four-part header", header: "siderov1 a b " + strings.Repeat("A", 128<<10), wantErrPart: "exceeds limit"},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+
+				m := message.NewGRPC(metadata.Pairs(message.SignatureHeaderKey, tt.header), "some.method.Name")
+
+				_, err := m.Signature()
+				require.Error(t, err)
+				assert.NotContains(t, err.Error(), "siderov2")
+
+				if tt.wantErrPart != "" {
+					assert.ErrorContains(t, err, tt.wantErrPart)
+				}
+			})
+		}
+
+		// A valid 4-part header right at the 128 KiB boundary is accepted.
+		prefix := "siderov1 a bcde "
+		atLimit := prefix + strings.Repeat("AAAA", ((128<<10)-len(prefix))/4)
+		m := message.NewGRPC(metadata.Pairs(message.SignatureHeaderKey, atLimit), "some.method.Name")
+
+		sig, err := m.Signature()
+		require.NoError(t, err)
+		assert.Equal(t, "a", sig.Identity)
+	})
+
+	t.Run("fieldSelectors covered header", func(t *testing.T) {
+		t.Parallel()
+
+		md := metadata.Pairs("fieldselectors", "spec.value=foo")
+		m := message.NewGRPC(md, "some.method.Name")
+
+		require.NoError(t, m.Sign("test@example.com", mockSignerVerifier{}))
+		require.NoError(t, m.VerifySignature(mockSignerVerifier{}))
+
+		mutated := message.GRPC{
+			Metadata: m.Metadata.Copy(),
+			Method:   m.Method,
+		}
+		mutated.Metadata.Set("fieldselectors", "spec.value=bar")
+		require.Error(t, mutated.VerifySignature(mockSignerVerifier{}))
 	})
 }

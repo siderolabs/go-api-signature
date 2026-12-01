@@ -169,3 +169,23 @@ func TestHTTPMessageSignatures(t *testing.T) {
 		require.ErrorIs(t, err, message.ErrNotFound)
 	})
 }
+
+func TestHTTPBodySizeLimit(t *testing.T) {
+	t.Parallel()
+
+	const oneMiB = 1024 * 1024
+
+	reqOK, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://example.com", bytes.NewReader(bytes.Repeat([]byte("a"), oneMiB)))
+	require.NoError(t, err)
+
+	m, err := message.NewHTTP(reqOK)
+	require.NoError(t, err)
+	require.NoError(t, m.Sign("test@example.com", mockSignerVerifier{}))
+	require.NoError(t, m.VerifySignature(mockSignerVerifier{}))
+
+	reqTooLarge, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://example.com", bytes.NewReader(bytes.Repeat([]byte("a"), oneMiB+1)))
+	require.NoError(t, err)
+
+	_, err = message.NewHTTP(reqTooLarge)
+	require.ErrorContains(t, err, "exceeds maximum size")
+}

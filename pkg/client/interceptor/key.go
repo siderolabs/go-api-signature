@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/siderolabs/go-api-signature/pkg/client/auth"
+	"github.com/siderolabs/go-api-signature/pkg/client/interceptor/internal/loginurl"
 	"github.com/siderolabs/go-api-signature/pkg/message"
 )
 
@@ -37,6 +38,11 @@ func renewUserKeyViaAuthFlow(ctx context.Context, cc *grpc.ClientConn, options *
 	}
 
 	loginURL, err := authCli.RegisterPGPPublicKey(ctx, options.Identity, []byte(publicKey))
+	if err != nil {
+		return nil, err
+	}
+
+	loginURL, err = loginurl.Validate(loginURL)
 	if err != nil {
 		return nil, err
 	}
